@@ -465,6 +465,33 @@ async def marketing_emails(db: AsyncSession = Depends(get_db)):
     return {"total": len(rows), "emails": [{"email": r.email, "last_survey": r.last_survey} for r in rows]}
 
 
+@router.get("/marketing-emails/export", dependencies=[Depends(_get_current_admin)])
+async def export_marketing_emails(db: AsyncSession = Depends(get_db)):
+    """Eksportuje adresy e-mail z wyrażoną zgodą marketingową do pliku CSV
+    (email, data ostatniej ankiety) — do zaimportowania w narzędziu mailingowym."""
+    result = await db.execute(
+        select(SurveyResponse.email, func.max(SurveyResponse.created_at).label("last_survey"))
+        .where(SurveyResponse.marketing_consent == True)  # noqa: E712
+        .where(SurveyResponse.email.is_not(None))
+        .group_by(SurveyResponse.email)
+        .order_by(func.max(SurveyResponse.created_at).desc())
+    )
+    rows = result.all()
+
+    lines = ["email,ostatnia_ankieta"]
+    for r in rows:
+        last = r.last_survey.strftime("%Y-%m-%d %H:%M") if r.last_survey else ""
+        lines.append(f"{r.email},{last}")
+
+    content = "\n".join(lines) + "\n"
+    filename = f"emaile_marketingowe_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M')}.csv"
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 # ---------- Stats ----------
 
 @router.get("/stats/products", dependencies=[Depends(_get_current_admin)])

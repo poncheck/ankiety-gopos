@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getResponses, getProductStats, getMarketingEmails, deleteResponse, bulkDeleteResponses } from "./api/admin.js";
+import { getResponses, getProductStats, getMarketingEmails, deleteResponse, bulkDeleteResponses, exportMarketingEmails } from "./api/admin.js";
 
 // ─── Style ────────────────────────────────────────────────────────────────────
 
@@ -496,6 +496,7 @@ function MarketingTab() {
   const [data, setData] = useState(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
+  const [exportBusy, setExportBusy] = useState(false);
 
   useEffect(() => {
     getMarketingEmails().then(setData).catch((err) => setError(err.message));
@@ -507,6 +508,17 @@ function MarketingTab() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
+  }
+
+  async function handleExportCsv() {
+    setExportBusy(true);
+    try {
+      await exportMarketingEmails();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setExportBusy(false);
+    }
   }
 
   if (error) return <p style={s.err}>{error}</p>;
@@ -526,9 +538,16 @@ function MarketingTab() {
             <span style={{ fontSize: "1.3rem" }}>✉</span>
             <span>
               <strong>{data.total}</strong> klientów wyraziło zgodę na otrzymywanie informacji promocyjnych.
-              Możesz skopiować wszystkie adresy do swojego narzędzia do wysyłki.
+              Możesz skopiować wszystkie adresy albo pobrać plik CSV do importu w narzędziu mailingowym.
             </span>
-            <button style={{ ...s.copyBtn, marginLeft: "auto", background: copied ? "#dcfce7" : "#fff" }} onClick={copyAll}>
+            <button
+              style={{ ...s.copyBtn, marginLeft: "auto" }}
+              disabled={exportBusy}
+              onClick={handleExportCsv}
+            >
+              {exportBusy ? "Generowanie…" : "⬇ Pobierz CSV"}
+            </button>
+            <button style={{ ...s.copyBtn, background: copied ? "#dcfce7" : "#fff" }} onClick={copyAll}>
               {copied ? "Skopiowano!" : "Kopiuj wszystkie"}
             </button>
           </div>

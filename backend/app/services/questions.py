@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.db import AppSettings, Category, ProductCache, Question
 
 MAX_QUESTIONS_PER_RECEIPT = 20
+MAX_GLOBAL_CATEGORY_QUESTIONS = 5
 
 
 async def get_excluded_product_ids(db: AsyncSession) -> set[int]:
@@ -62,7 +63,11 @@ async def get_questions_for_product(gopos_product_id: int | None, db: AsyncSessi
 
 async def get_global_category_settings(db: AsyncSession):
     """Zwraca (category, questions) dla kategorii zbiorczej skonfigurowanej w ustawieniach,
-    albo (None, []) jeśli nie ustawiono żadnej lub nie ma dla niej aktywnych pytań."""
+    albo (None, []) jeśli nie ustawiono żadnej lub nie ma dla niej aktywnych pytań.
+
+    Pytania kategorii zbiorczej są ograniczone do MAX_GLOBAL_CATEGORY_QUESTIONS (domyślnie 5)
+    i losowane z całej puli — żeby nie zdominowały ankiety i zostawiły miejsce na pytania
+    o faktycznie zamówione produkty."""
     settings_result = await db.execute(select(AppSettings).where(AppSettings.id == 1))
     settings_row = settings_result.scalar_one_or_none()
     if not settings_row or not settings_row.global_category_id:
@@ -72,7 +77,11 @@ async def get_global_category_settings(db: AsyncSession):
     if not category:
         return None, []
 
-    questions = await get_questions_for_category(category.id, db)
+    all_questions = await get_questions_for_category(category.id, db)
+    if len(all_questions) > MAX_GLOBAL_CATEGORY_QUESTIONS:
+        questions = random.sample(all_questions, MAX_GLOBAL_CATEGORY_QUESTIONS)
+    else:
+        questions = all_questions
     return category, questions
 
 
@@ -80,12 +89,16 @@ async def select_questions_for_bill(
     products,
     db: AsyncSession,
     exclude_category_id: int | None = None,
+    reserved_slots: int = 0,
 ) -> dict[str, list[dict]]:
     """
     Dystrybuuje pytania ankiety między produkty z paragonu.
 
     Zasady:
-    - Łączna liczba pytań nie przekracza MAX_QUESTIONS_PER_RECEIPT (20).
+    - Łączna liczba pytań (produkty + kategoria zbiorcza) nie przekracza
+      MAX_QUESTIONS_PER_RECEIPT (20). reserved_slots to liczba pytań już
+      przydzielonych kategorii zbiorczej — budżet dla produktów to
+      MAX_QUESTIONS_PER_RECEIPT - reserved_slots.
     - Pytania są wybierane losowo z puli aktywnych pytań każdej kategorii.
     - Sloty są rozdzielane równomiernie między produkty mające przypisane pytania;
       nadmiarowe sloty (np. gdy produkt ma mniej pytań niż jego przydział)
@@ -95,6 +108,8 @@ async def select_questions_for_bill(
 
     Zwraca słownik: product.id -> lista pytań (już wylosowanych).
     """
+    budget = max(MAX_QUESTIONS_PER_RECEIPT - reserved_slots, 0)
+
     # Pobierz pełną pulę pytań dla każdego produktu
     pools: dict[str, list[dict]] = {}
     for product in products:
@@ -108,12 +123,12 @@ async def select_questions_for_bill(
     # Wynik domyślnie pusty dla każdego produktu
     result: dict[str, list[dict]] = {p.id: [] for p in products}
 
-    if not pools:
+    if not pools or budget <= 0:
         return result
 
     n = len(pools)
-    base = MAX_QUESTIONS_PER_RECEIPT // n
-    remainder = MAX_QUESTIONS_PER_RECEIPT % n
+    base = budget // n
+    remainder = budget % n
 
     # Pierwsza tura: równomierny przydział slotów
     product_ids = list(pools.keys())
@@ -125,7 +140,7 @@ async def select_questions_for_bill(
 
     # Druga tura: redystrybuuj niewykorzystane sloty
     used = sum(len(v) for v in result.values())
-    remaining = MAX_QUESTIONS_PER_RECEIPT - used
+    remaining = budget - used
 
     if remaining > 0:
         for pid in product_ids:
