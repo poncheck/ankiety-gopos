@@ -288,10 +288,11 @@ export default function SettingsPage() {
         <p style={styles.hint}>
           Wybierz kategorię, której aktywne pytania mają być dodawane na końcu{" "}
           <strong>każdej</strong> ankiety — niezależnie od tego, co klient zamówił.
-          Przydatne np. dla pytań o obsłudze klienta: nawet jeśli ktoś zamówi tylko kawę
-          i ta kategoria ma mało własnych pytań, na końcu i tak pojawi się seria pytań ogólnych.
-          Wybrana kategoria jest wyłączona z normalnego losowania pytań per produkt — jej pytania
-          pokazują się zawsze w całości, w osobnym bloku na końcu.
+          Przydatne np. dla pytań o obsłudze klienta: nawet jeśli ktoś zamówi tylko kawę,
+          na końcu i tak pojawi się kilka pytań ogólnych.
+          Maksymalnie <strong>5 pytań</strong> z tej kategorii trafia do jednej ankiety (losowo,
+          jeśli kategoria ma ich więcej) — reszta z 20 dostępnych slotów zawsze zostaje
+          dla pytań o faktycznie zamówione produkty.
         </p>
         <select
           style={styles.select}

@@ -95,6 +95,7 @@ async def fetch_bill(bill_number: str, request: Request, db: AsyncSession = Depe
     distributed = await select_questions_for_bill(
         bill.products, db,
         exclude_category_id=global_category.id if global_category else None,
+        reserved_slots=len(global_questions),
     )
     for product in bill.products:
         product.questions = distributed.get(product.id, [])
