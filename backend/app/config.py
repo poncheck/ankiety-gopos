@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     crm_base_url: str = "https://crm.gopos.io"
     crm_voucher_product_id: int = 4
 
+    # Listmonk — synchronizacja adresów e-mail z marketing_consent=true (opcjonalne)
+    listmonk_url: str | None = None
+    listmonk_api_user: str | None = None
+    listmonk_api_token: str | None = None
+    listmonk_list_id: int | None = None
+
     class Config:
         env_file = ".env"
 

@@ -168,6 +168,9 @@ export async function exportMarketingEmails() {
   URL.revokeObjectURL(url);
 }
 
+export const syncMarketingEmailsToListmonk = () =>
+  apiFetch("/marketing-emails/sync-listmonk", { method: "POST" });
+
 // --- Użytkownicy ---
 export const getUsers = () => apiFetch("/users");
 export const createUser = (username, password) =>

@@ -17,6 +17,7 @@ from app.models.survey import BillResponse, Product, SurveySubmission
 from app.services.email import send_survey_code, send_survey_results
 from app.services.gocrm import create_voucher
 from app.services.gopos import get_bill
+from app.services.listmonk import sync_subscriber
 from app.services.questions import filter_excluded_products, get_global_category_settings, select_questions_for_bill
 
 logger = logging.getLogger(__name__)
@@ -190,6 +191,12 @@ async def submit_survey(submission: SurveySubmission, request: Request, db: Asyn
         )
     except Exception:
         logger.exception("Błąd wysyłki wyników ankiety #%s", submission.bill_number)
+
+    if submission.marketing_consent:
+        try:
+            await sync_subscriber(submission.email)
+        except Exception:
+            logger.exception("Błąd synchronizacji z listmonk dla %s", submission.email)
 
     return {
         "status": "ok",

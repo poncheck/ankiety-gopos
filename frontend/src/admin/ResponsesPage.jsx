@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getResponses, getProductStats, getMarketingEmails, deleteResponse, bulkDeleteResponses, exportMarketingEmails } from "./api/admin.js";
+import { getResponses, getProductStats, getMarketingEmails, deleteResponse, bulkDeleteResponses, exportMarketingEmails, syncMarketingEmailsToListmonk } from "./api/admin.js";
 
 // ─── Style ────────────────────────────────────────────────────────────────────
 
@@ -497,6 +497,8 @@ function MarketingTab() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
   const [exportBusy, setExportBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncMsg, setSyncMsg] = useState(null);
 
   useEffect(() => {
     getMarketingEmails().then(setData).catch((err) => setError(err.message));
@@ -521,6 +523,22 @@ function MarketingTab() {
     }
   }
 
+  async function handleSyncListmonk() {
+    setSyncBusy(true);
+    setSyncMsg(null);
+    try {
+      const result = await syncMarketingEmailsToListmonk();
+      setSyncMsg({
+        text: `Wysłano ${result.sent_to_import} z ${result.total} adresów do newslettera (import w toku).`,
+        ok: true,
+      });
+    } catch (err) {
+      setSyncMsg({ text: err.message, ok: false });
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
   if (error) return <p style={s.err}>{error}</p>;
   if (!data) return <p style={{ color: "#6b7280" }}>Ładowanie...</p>;
 
@@ -538,10 +556,18 @@ function MarketingTab() {
             <span style={{ fontSize: "1.3rem" }}>✉</span>
             <span>
               <strong>{data.total}</strong> klientów wyraziło zgodę na otrzymywanie informacji promocyjnych.
-              Możesz skopiować wszystkie adresy albo pobrać plik CSV do importu w narzędziu mailingowym.
+              Nowe adresy trafiają do newslettera automatycznie. Możesz też pobrać CSV, skopiować listę,
+              albo wysłać teraz wszystkie historyczne adresy jednym kliknięciem.
             </span>
             <button
               style={{ ...s.copyBtn, marginLeft: "auto" }}
+              disabled={syncBusy}
+              onClick={handleSyncListmonk}
+            >
+              {syncBusy ? "Wysyłanie…" : "📤 Wyślij do newslettera"}
+            </button>
+            <button
+              style={s.copyBtn}
               disabled={exportBusy}
               onClick={handleExportCsv}
             >
@@ -551,6 +577,11 @@ function MarketingTab() {
               {copied ? "Skopiowano!" : "Kopiuj wszystkie"}
             </button>
           </div>
+          {syncMsg && (
+            <p style={{ fontSize: "0.85rem", margin: "0 0 1rem", color: syncMsg.ok ? "#16a34a" : "#dc2626" }}>
+              {syncMsg.text}
+            </p>
+          )}
           {data.emails.map((row) => (
             <div key={row.email} style={s.mktCard}>
               <div>

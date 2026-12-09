@@ -492,6 +492,34 @@ async def export_marketing_emails(db: AsyncSession = Depends(get_db)):
     )
 
 
+@router.post("/marketing-emails/sync-listmonk", dependencies=[Depends(_get_current_admin)])
+async def sync_marketing_emails_to_listmonk(db: AsyncSession = Depends(get_db)):
+    """Jednorazowy backfill: wysyła WSZYSTKIE historyczne adresy z wyrażoną zgodą
+    marketingową do listmonk jednym importem CSV (nowe ankiety synchronizują się
+    automatycznie po każdym submit, pojedynczo). Wymaga skonfigurowanego
+    LISTMONK_* w .env backendu."""
+    from app.services.listmonk import _is_configured, sync_subscribers
+
+    if not _is_configured():
+        raise HTTPException(
+            status_code=400,
+            detail="Listmonk nie jest skonfigurowany — ustaw LISTMONK_URL, LISTMONK_API_USER, "
+                   "LISTMONK_API_TOKEN i LISTMONK_LIST_ID w .env backendu i uruchom ./update.sh",
+        )
+
+    result = await db.execute(
+        select(SurveyResponse.email)
+        .where(SurveyResponse.marketing_consent == True)  # noqa: E712
+        .where(SurveyResponse.email.is_not(None))
+        .distinct()
+    )
+    emails: list[str] = [row[0] for row in result.all() if row[0]]
+
+    sent = await sync_subscribers(emails)
+
+    return {"total": len(emails), "sent_to_import": sent}
+
+
 # ---------- Stats ----------
 
 @router.get("/stats/products", dependencies=[Depends(_get_current_admin)])
